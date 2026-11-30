@@ -775,6 +775,65 @@
     }
 
     .toast.show { display: block; }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sync-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--muted);
+    }
+
+    .sync-dot.ok { background: var(--success); }
+    .sync-dot.busy { background: var(--warning); }
+    .sync-dot.err { background: var(--error); }
+
+    .sync-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sync-form input {
+      width: 100%;
+      padding: 9px 11px;
+      font-size: 14px;
+    }
+
+    .sync-status-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .sync-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -784,9 +843,15 @@
         <h1>Control de Quincena</h1>
         <p class="subtitle">Recuerda tus rubros, aplícalos y ve cuánto te queda.</p>
       </div>
-      <div class="tabs">
-        <button id="tab-30" type="button" class="tab-btn active">Del 30</button>
-        <button id="tab-15" type="button" class="tab-btn">Del 15</button>
+      <div class="header-right">
+        <button id="btn-cloud-sync" type="button" class="sync-btn" title="Sincronizar con Google Sheets">
+          <span id="sync-dot" class="sync-dot"></span>
+          <span id="sync-btn-label">Nube</span>
+        </button>
+        <div class="tabs">
+          <button id="tab-30" type="button" class="tab-btn active">Del 30</button>
+          <button id="tab-15" type="button" class="tab-btn">Del 15</button>
+        </div>
       </div>
     </header>
 
@@ -916,6 +981,31 @@
     </div>
   </div>
 
+  <div id="sync-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="sync-modal-title" class="modal-title">Sincronización en la nube</h2>
+        <button id="btn-close-sync" type="button" class="btn">Listo</button>
+      </div>
+      <div id="sync-status-box" class="sync-status-box">No configurada. Conecta tu Google Apps Script para sincronizar Mac y iPhone.</div>
+      <form id="sync-form" class="sync-form">
+        <div>
+          <label for="sync-url-input" class="field-label">URL de Google Apps Script</label>
+          <input id="sync-url-input" type="text" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+        </div>
+        <div>
+          <label for="sync-pin-input" class="field-label">PIN secreto</label>
+          <input id="sync-pin-input" type="password" placeholder="Ej. 1234" autocomplete="off" />
+        </div>
+        <div class="sync-actions">
+          <button type="submit" class="btn btn-primary">Guardar y sincronizar</button>
+          <button id="btn-sync-push" type="button" class="btn">Subir ↑</button>
+          <button id="btn-sync-pull" type="button" class="btn">Bajar ↓</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -926,6 +1016,8 @@
     }
 
     const STORAGE_KEY = 'control_quincenal_v1';
+    const SYNC_CONFIG_KEY = 'control_quincenal_sync_v1';
+    const DEFAULT_SYNC_URL = '';
 
     const TAG_COLORS = [
       '#d97706',
@@ -966,6 +1058,9 @@
       if (!Array.isArray(st.history)) {
         st.history = [];
       }
+      if (typeof st.updatedAt !== 'number') {
+        st.updatedAt = 0;
+      }
       const existing = new Set(st.tags.map(t => t.name));
       for (const qKey of ['30', '15']) {
         const items = (st.quincenas && st.quincenas[qKey] && st.quincenas[qKey].items) || [];
@@ -988,6 +1083,7 @@
       return {
         activeTab: '30',
         filter: 'all',
+        updatedAt: 0,
         tags: JSON.parse(JSON.stringify(DEFAULT_TAGS)),
         history: [],
         quincenas: {
@@ -1009,11 +1105,40 @@
       }
     }
 
+    function loadSyncConfig() {
+      try {
+        const raw = localStorage.getItem(SYNC_CONFIG_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          url: (parsed.url || DEFAULT_SYNC_URL || '').trim(),
+          pin: String(parsed.pin || '').trim(),
+          lastSync: parsed.lastSync || null
+        };
+      } catch {
+        return { url: DEFAULT_SYNC_URL, pin: '', lastSync: null };
+      }
+    }
+
+    let syncConfig = loadSyncConfig();
+    let syncPushTimer = null;
+    let lastPullCheck = 0;
+
+    function saveSyncConfig() {
+      try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch {}
+    }
+
     let state = loadState();
     let newTagColor = TAG_COLORS[2];
 
-    function saveState() {
+    function saveState(skipCloudPush) {
+      if (!skipCloudPush) {
+        state.updatedAt = Date.now();
+      }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      if (!skipCloudPush && isCloudConfigured()) {
+        clearTimeout(syncPushTimer);
+        syncPushTimer = setTimeout(() => { pushToCloud(false); }, 1500);
+      }
     }
 
     function escHtml(str) {
@@ -1502,7 +1627,13 @@
       state.history.unshift(snapshot);
       saveState();
       updateHistoryBadge();
-      showToast('Quincena salvada en historial');
+      if (isCloudConfigured()) {
+        pushToCloud(false).then((ok) => {
+          showToast(ok ? 'Quincena salvada y sincronizada' : 'Quincena salvada localmente');
+        });
+      } else {
+        showToast('Quincena salvada en historial');
+      }
     }
 
     function renderHistoryModal() {
@@ -1763,7 +1894,162 @@
       e.target.value = '';
     });
 
+    function isCloudConfigured() {
+      return Boolean(syncConfig.url && syncConfig.pin);
+    }
+
+    function setSyncUI(status, message) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-btn-label');
+      const box = document.getElementById('sync-status-box');
+      dot.classList.remove('ok', 'busy', 'err');
+      if (status === 'ok') {
+        dot.classList.add('ok');
+        label.textContent = 'Nube';
+      } else if (status === 'busy') {
+        dot.classList.add('busy');
+        label.textContent = 'Sync...';
+      } else if (status === 'err') {
+        dot.classList.add('err');
+        label.textContent = 'Nube !';
+      } else {
+        label.textContent = 'Nube';
+      }
+      if (box && message) box.textContent = message;
+    }
+
+    async function pushToCloud(showFeedback) {
+      if (!isCloudConfigured()) {
+        if (showFeedback) showToast('Configura Nube primero');
+        return false;
+      }
+      clearTimeout(syncPushTimer);
+      setSyncUI('busy', 'Subiendo cambios a tu Google Sheet...');
+      try {
+        if (!state.updatedAt) state.updatedAt = Date.now();
+        const res = await fetch(syncConfig.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ pin: syncConfig.pin, data: state })
+        });
+        const json = await res.json();
+        if (!json || !json.ok) {
+          throw new Error((json && json.error) || 'Error al subir');
+        }
+        syncConfig.lastSync = new Date().toISOString();
+        saveSyncConfig();
+        setSyncUI('ok', `Sincronizado · ${formatSavedDate(syncConfig.lastSync)}`);
+        if (showFeedback) showToast('Subido a la nube');
+        return true;
+      } catch (err) {
+        setSyncUI('err', `Error: ${err.message || 'No se pudo conectar'}`);
+        if (showFeedback) showToast(`Error nube: ${err.message || 'conexión'}`);
+        return false;
+      }
+    }
+
+    async function pullFromCloud(silent, forceOverwrite) {
+      if (!isCloudConfigured()) {
+        if (!silent) showToast('Configura Nube primero');
+        return false;
+      }
+      lastPullCheck = Date.now();
+      setSyncUI('busy', 'Consultando tu Google Sheet...');
+      try {
+        const sep = syncConfig.url.includes('?') ? '&' : '?';
+        const res = await fetch(`${syncConfig.url}${sep}pin=${encodeURIComponent(syncConfig.pin)}&t=${Date.now()}`);
+        const json = await res.json();
+        if (!json || !json.ok) {
+          throw new Error((json && json.error) || 'Error al leer');
+        }
+        const remote = json.data;
+        const remoteTs = Number(json.updatedAt || (remote && remote.updatedAt) || 0);
+        const localTs = Number(state.updatedAt || 0);
+
+        if (remote && remote.quincenas && (forceOverwrite || remoteTs > localTs)) {
+          state = ensureTags(remote);
+          state.updatedAt = remoteTs || Date.now();
+          saveState(true);
+          renderAll();
+          syncConfig.lastSync = new Date().toISOString();
+          saveSyncConfig();
+          setSyncUI('ok', `Sincronizado · ${formatSavedDate(syncConfig.lastSync)}`);
+          showToast('Datos actualizados desde la nube');
+          return true;
+        }
+
+        if (!remote && localTs > 0) {
+          await pushToCloud(false);
+          return true;
+        }
+
+        syncConfig.lastSync = new Date().toISOString();
+        saveSyncConfig();
+        setSyncUI('ok', `Al día · ${formatSavedDate(syncConfig.lastSync)}`);
+        if (!silent) showToast('Ya tienes la versión más reciente');
+        return true;
+      } catch (err) {
+        setSyncUI('err', `Error: ${err.message || 'No se pudo conectar'}`);
+        if (!silent) showToast(`Error nube: ${err.message || 'conexión'}`);
+        return false;
+      }
+    }
+
+    function openSyncModal() {
+      document.getElementById('sync-url-input').value = syncConfig.url || '';
+      document.getElementById('sync-pin-input').value = syncConfig.pin || '';
+      if (isCloudConfigured()) {
+        const last = syncConfig.lastSync ? formatSavedDate(syncConfig.lastSync) : 'pendiente';
+        setSyncUI('ok', `Conectado · Última sincronización: ${last}`);
+      } else {
+        setSyncUI('idle', 'No configurada. Pega la URL de tu Apps Script y tu PIN para sincronizar Mac y iPhone.');
+      }
+      document.getElementById('sync-modal').classList.add('open');
+    }
+
+    function closeSyncModal() {
+      document.getElementById('sync-modal').classList.remove('open');
+    }
+
+    document.getElementById('btn-cloud-sync').addEventListener('click', openSyncModal);
+    document.getElementById('btn-close-sync').addEventListener('click', closeSyncModal);
+    document.getElementById('sync-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'sync-modal') closeSyncModal();
+    });
+
+    document.getElementById('sync-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = document.getElementById('sync-url-input').value.trim();
+      const pin = document.getElementById('sync-pin-input').value.trim();
+      if (!url || !pin) {
+        showToast('Ingresa URL y PIN');
+        return;
+      }
+      syncConfig.url = url;
+      syncConfig.pin = pin;
+      saveSyncConfig();
+      const ok = await pullFromCloud(false, false);
+      if (ok && state.updatedAt > 0) {
+        await pushToCloud(false);
+      }
+    });
+
+    document.getElementById('btn-sync-push').addEventListener('click', () => pushToCloud(true));
+    document.getElementById('btn-sync-pull').addEventListener('click', () => pullFromCloud(false, true));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && isCloudConfigured() && (Date.now() - lastPullCheck > 10000)) {
+        pullFromCloud(true, false);
+      }
+    });
+
     renderAll();
+    if (isCloudConfigured()) {
+      setSyncUI('ok');
+      pullFromCloud(true, false);
+    } else {
+      setSyncUI('idle');
+    }
   </script>
 </body>
 </html>

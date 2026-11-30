@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quincena-v3';
+const CACHE_NAME = 'quincena-v4';
 const ASSETS = [
   './',
   './index.html',
