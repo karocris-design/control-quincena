@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quincena-v1';
+const CACHE_NAME = 'quincena-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -26,9 +26,25 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  const isHtml = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
+
+  if (isHtml) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          return res;
+        })
+        .catch(() => caches.match(req).then((c) => c || caches.match('./index.html')))
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).catch(() => caches.match('./index.html'));
+    caches.match(req).then((cached) => {
+      return cached || fetch(req).catch(() => caches.match('./index.html'));
     })
   );
 });
