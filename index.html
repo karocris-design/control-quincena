@@ -631,6 +631,101 @@
       font-size: 14px;
     }
 
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .history-card {
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .history-title-input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 9px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .history-meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      align-items: center;
+    }
+
+    .history-kpis {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .history-kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 8px;
+    }
+
+    .history-kpi strong {
+      display: block;
+      font-size: 13px;
+      margin-top: 1px;
+    }
+
+    .history-details summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      user-select: none;
+    }
+
+    .history-items-list {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .history-item-line {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .history-item-line:last-child { border-bottom: 0; }
+
+    .history-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
     .add-form {
       padding: 12px 14px;
       border-top: 1px solid var(--border);
@@ -753,6 +848,8 @@
       <div class="toolbar">
         <div id="filters-bar" class="filters"></div>
         <div class="actions">
+          <button id="btn-save-quincena" type="button" class="btn btn-primary">Salvar quincena</button>
+          <button id="btn-history" type="button" class="btn">Historial</button>
           <button id="btn-tags-editor" type="button" class="btn">Etiquetas</button>
           <button id="btn-reset-checks" type="button" class="btn">Nueva quincena</button>
           <button id="btn-copy-summary" type="button" class="btn">Copiar</button>
@@ -809,6 +906,16 @@
     </div>
   </div>
 
+  <div id="history-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="history-modal-title" class="modal-title">Quincenas salvadas</h2>
+        <button id="btn-close-history" type="button" class="btn">Listo</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -856,6 +963,9 @@
       if (!Array.isArray(st.tags)) {
         st.tags = JSON.parse(JSON.stringify(DEFAULT_TAGS));
       }
+      if (!Array.isArray(st.history)) {
+        st.history = [];
+      }
       const existing = new Set(st.tags.map(t => t.name));
       for (const qKey of ['30', '15']) {
         const items = (st.quincenas && st.quincenas[qKey] && st.quincenas[qKey].items) || [];
@@ -879,6 +989,7 @@
         activeTab: '30',
         filter: 'all',
         tags: JSON.parse(JSON.stringify(DEFAULT_TAGS)),
+        history: [],
         quincenas: {
           '30': { income: '', items: JSON.parse(JSON.stringify(DEFAULT_Q30_ITEMS)) },
           '15': { income: '', items: [] }
@@ -1316,6 +1427,7 @@
       document.getElementById('btn-copy-from-30').style.display = state.activeTab === '15' ? 'inline-block' : 'none';
 
       renderTagControls();
+      updateHistoryBadge();
 
       const q = getCurrentQuincena();
       document.getElementById('income-input').value = q.income ?? '';
@@ -1323,8 +1435,223 @@
       renderList();
     }
 
+    function updateHistoryBadge() {
+      const btn = document.getElementById('btn-history');
+      const count = state.history ? state.history.length : 0;
+      btn.textContent = count > 0 ? `Historial (${count})` : 'Historial';
+    }
+
+    function formatSavedDate(iso) {
+      try {
+        return new Date(iso).toLocaleString('es-MX', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } catch {
+        return iso || '';
+      }
+    }
+
+    function buildSummaryText(title, incomeRaw, items) {
+      const income = parseFloat(incomeRaw) || 0;
+      let total = 0, applied = 0;
+      const lines = [title];
+      if (income > 0) lines.push(`Ingreso: ${fmt(income)}`);
+      lines.push('---');
+      items.forEach(i => {
+        const val = (i.amount !== null && i.amount !== '' && !isNaN(Number(i.amount))) ? Number(i.amount) : 0;
+        total += val;
+        if (i.applied) applied += val;
+        const mark = i.applied ? '✅' : '⬜';
+        const tag = i.tag ? ` [${i.tag}]` : '';
+        const amtStr = (i.amount === null || i.amount === '') ? 'Por definir' : fmt(val);
+        lines.push(`${mark} ${i.concept}${tag}: ${amtStr}`);
+      });
+      lines.push('---');
+      lines.push(`Total: ${fmt(total)} | Aplicado: ${fmt(applied)} | Pendiente: ${fmt(total - applied)}`);
+      if (income > 0) lines.push(`Libre ahora: ${fmt(income - applied)} | Al pagar todo: ${fmt(income - total)}`);
+      return lines.join('\n');
+    }
+
+    function saveCurrentQuincena() {
+      const q = getCurrentQuincena();
+      const now = new Date();
+      const shortDate = now.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+      let totalBudget = 0, totalApplied = 0, appliedCount = 0;
+      q.items.forEach(i => {
+        const val = (i.amount !== null && i.amount !== '' && !isNaN(Number(i.amount))) ? Number(i.amount) : 0;
+        totalBudget += val;
+        if (i.applied) { totalApplied += val; appliedCount++; }
+      });
+
+      const snapshot = {
+        id: 'snap-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        label: `Quincena del ${state.activeTab} · ${shortDate}`,
+        tab: state.activeTab,
+        savedAt: now.toISOString(),
+        income: q.income ?? '',
+        totalBudget,
+        totalApplied,
+        appliedCount,
+        items: JSON.parse(JSON.stringify(q.items))
+      };
+
+      state.history.unshift(snapshot);
+      saveState();
+      updateHistoryBadge();
+      showToast('Quincena salvada en historial');
+    }
+
+    function renderHistoryModal() {
+      const list = document.getElementById('history-list');
+      list.innerHTML = '';
+
+      if (!state.history || state.history.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'text-muted';
+        p.style.cssText = 'margin:12px 0;font-size:13px;text-align:center';
+        p.textContent = 'Aún no has salvado ninguna quincena. Toca "Salvar quincena" para guardar una copia aquí.';
+        list.appendChild(p);
+        return;
+      }
+
+      state.history.forEach((snap) => {
+        const card = document.createElement('div');
+        card.className = 'history-card';
+
+        const incomeNum = parseFloat(snap.income) || 0;
+        const freeAfter = incomeNum - (snap.totalBudget || 0);
+        const totalCount = (snap.items || []).length;
+
+        const top = document.createElement('div');
+        top.className = 'history-top';
+
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.className = 'history-title-input';
+        titleInput.value = snap.label || `Quincena del ${snap.tab}`;
+        titleInput.addEventListener('change', (e) => {
+          const v = e.target.value.trim();
+          if (v) { snap.label = v; saveState(); showToast('Nombre actualizado'); }
+          else { e.target.value = snap.label; }
+        });
+
+        const tabBadge = document.createElement('span');
+        tabBadge.className = 'badge badge-neutral';
+        tabBadge.textContent = `Del ${snap.tab}`;
+
+        top.appendChild(titleInput);
+        top.appendChild(tabBadge);
+
+        const meta = document.createElement('div');
+        meta.className = 'history-meta';
+        meta.innerHTML = `<span>${escHtml(formatSavedDate(snap.savedAt))}</span><span>•</span><span>${snap.appliedCount || 0}/${totalCount} aplicados</span>`;
+
+        const kpis = document.createElement('div');
+        kpis.className = 'history-kpis';
+        kpis.innerHTML = `
+          <div class="history-kpi"><span class="text-muted">Ingreso</span><strong>${incomeNum > 0 ? fmt(incomeNum) : '—'}</strong></div>
+          <div class="history-kpi"><span class="text-muted">Total rubros</span><strong>${fmt(snap.totalBudget || 0)}</strong></div>
+          <div class="history-kpi"><span class="text-muted">Aplicado</span><strong class="text-success">${fmt(snap.totalApplied || 0)}</strong></div>
+          <div class="history-kpi"><span class="text-muted">Libre al pagar todo</span><strong class="${incomeNum > 0 ? (freeAfter < 0 ? 'text-error' : 'text-success') : ''}">${incomeNum > 0 ? fmt(freeAfter) : '—'}</strong></div>
+        `;
+
+        const details = document.createElement('details');
+        details.className = 'history-details';
+        const summary = document.createElement('summary');
+        summary.textContent = `Ver rubros (${totalCount})`;
+        details.appendChild(summary);
+
+        const itemsBox = document.createElement('div');
+        itemsBox.className = 'history-items-list';
+        (snap.items || []).forEach(i => {
+          const line = document.createElement('div');
+          line.className = 'history-item-line';
+          const amtStr = (i.amount === null || i.amount === '' || isNaN(Number(i.amount))) ? 'Por definir' : fmt(Number(i.amount));
+          const tagPart = i.tag ? ` [${i.tag}]` : '';
+          line.innerHTML = `<span>${i.applied ? '✅' : '⬜'} ${escHtml(i.concept)}${escHtml(tagPart)}</span><strong>${escHtml(amtStr)}</strong>`;
+          itemsBox.appendChild(line);
+        });
+        details.appendChild(itemsBox);
+
+        const actions = document.createElement('div');
+        actions.className = 'history-actions';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'btn btn-primary';
+        loadBtn.textContent = 'Cargar';
+        loadBtn.addEventListener('click', () => {
+          const targetTab = snap.tab === '15' ? '15' : '30';
+          state.activeTab = targetTab;
+          state.filter = 'all';
+          state.quincenas[targetTab] = {
+            income: snap.income ?? '',
+            items: JSON.parse(JSON.stringify(snap.items || []))
+          };
+          ensureTags(state);
+          saveState();
+          renderAll();
+          closeHistoryModal();
+          showToast(`"${snap.label}" cargada`);
+        });
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn';
+        copyBtn.textContent = 'Copiar';
+        copyBtn.addEventListener('click', async () => {
+          const text = buildSummaryText(snap.label || `Quincena del ${snap.tab}`, snap.income, snap.items || []);
+          try { await navigator.clipboard.writeText(text); showToast('Resumen copiado'); }
+          catch { showToast('No se pudo copiar'); }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.textContent = 'Eliminar';
+        delBtn.addEventListener('click', () => {
+          state.history = state.history.filter(h => h.id !== snap.id);
+          saveState();
+          updateHistoryBadge();
+          renderHistoryModal();
+          showToast('Registro eliminado');
+        });
+
+        actions.appendChild(copyBtn);
+        actions.appendChild(delBtn);
+        actions.appendChild(loadBtn);
+
+        card.appendChild(top);
+        card.appendChild(meta);
+        card.appendChild(kpis);
+        card.appendChild(details);
+        card.appendChild(actions);
+        list.appendChild(card);
+      });
+    }
+
+    function openHistoryModal() {
+      renderHistoryModal();
+      document.getElementById('history-modal').classList.add('open');
+    }
+
+    function closeHistoryModal() {
+      document.getElementById('history-modal').classList.remove('open');
+    }
+
     document.getElementById('tab-30').addEventListener('click', () => { state.activeTab = '30'; state.filter = 'all'; saveState(); renderAll(); });
     document.getElementById('tab-15').addEventListener('click', () => { state.activeTab = '15'; state.filter = 'all'; saveState(); renderAll(); });
+
+    document.getElementById('btn-save-quincena').addEventListener('click', saveCurrentQuincena);
+    document.getElementById('btn-history').addEventListener('click', openHistoryModal);
+    document.getElementById('btn-close-history').addEventListener('click', closeHistoryModal);
+    document.getElementById('history-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'history-modal') closeHistoryModal();
+    });
 
     document.getElementById('btn-tags-editor').addEventListener('click', openTagEditor);
     document.getElementById('btn-close-tags').addEventListener('click', closeTagEditor);
@@ -1387,24 +1714,8 @@
 
     document.getElementById('btn-copy-summary').addEventListener('click', async () => {
       const q = getCurrentQuincena();
-      const income = parseFloat(q.income) || 0;
-      let total = 0, applied = 0;
-      const lines = [`Quincena del ${state.activeTab}`];
-      if (income > 0) lines.push(`Ingreso: ${fmt(income)}`);
-      lines.push('---');
-      q.items.forEach(i => {
-        const val = (i.amount !== null && i.amount !== '' && !isNaN(Number(i.amount))) ? Number(i.amount) : 0;
-        total += val;
-        if (i.applied) applied += val;
-        const mark = i.applied ? '✅' : '⬜';
-        const tag = i.tag ? ` [${i.tag}]` : '';
-        const amtStr = (i.amount === null || i.amount === '') ? 'Por definir' : fmt(val);
-        lines.push(`${mark} ${i.concept}${tag}: ${amtStr}`);
-      });
-      lines.push('---');
-      lines.push(`Total: ${fmt(total)} | Aplicado: ${fmt(applied)} | Pendiente: ${fmt(total - applied)}`);
-      if (income > 0) lines.push(`Libre ahora: ${fmt(income - applied)} | Al pagar todo: ${fmt(income - total)}`);
-      try { await navigator.clipboard.writeText(lines.join('\n')); showToast('Resumen copiado'); }
+      const text = buildSummaryText(`Quincena del ${state.activeTab}`, q.income, q.items);
+      try { await navigator.clipboard.writeText(text); showToast('Resumen copiado'); }
       catch { showToast('No se pudo copiar'); }
     });
 
