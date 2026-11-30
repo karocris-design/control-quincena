@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Control de Quincena</title>
+
+  <!-- iPhone / iOS Home Screen & Dock PWA tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Quincena" />
+  <meta name="theme-color" content="#059669" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/favicon.png" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --card-subtle: #f8faf9;
+      --border: #e2e8e5;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #059669;
+      --primary-hover: #047857;
+      --primary-fg: #ffffff;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220;
+        --card: #111b2e;
+        --card-subtle: #162238;
+        --border: #24334d;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #10b981;
+        --primary-hover: #059669;
+        --primary-fg: #052e16;
+        --success: #34d399;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(28px + env(safe-area-inset-bottom));
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .summary-card {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 600px) {
+      .top-grid {
+        grid-template-columns: 240px 1fr;
+        align-items: stretch;
+      }
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .money-input-wrap {
+      position: relative;
+    }
+
+    .money-prefix {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-weight: 700;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    input[type="number"], input[type="text"], select {
+      font-family: inherit;
+      color: var(--text);
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="number"]:focus, input[type="text"]:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    .income-input {
+      width: 100%;
+      padding: 12px 12px 12px 28px;
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .balance-box {
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: color-mix(in srgb, var(--primary) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+
+    .balance-box.ok {
+      background: color-mix(in srgb, var(--success) 12%, transparent);
+      border-color: color-mix(in srgb, var(--success) 35%, transparent);
+    }
+
+    .balance-box.over {
+      background: color-mix(in srgb, var(--error) 12%, transparent);
+      border-color: color-mix(in srgb, var(--error) 35%, transparent);
+    }
+
+    .balance-main {
+      font-size: 26px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+
+    .balance-sub {
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .text-success { color: var(--success); }
+    .text-warning { color: var(--warning); }
+    .text-error { color: var(--error); }
+    .text-muted { color: var(--muted); }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      height: 9px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    @media (min-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .kpi {
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val {
+      font-size: 16px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      border: 1px solid var(--border);
+    }
+
+    .badge-efectivo {
+      background: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+    }
+
+    .badge-debo {
+      background: color-mix(in srgb, var(--error) 16%, transparent);
+      color: var(--error);
+      border-color: color-mix(in srgb, var(--error) 35%, transparent);
+    }
+
+    .badge-neutral {
+      background: var(--card-subtle);
+      color: var(--muted);
+    }
+
+    .toolbar {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .filters {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: var(--card-subtle);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 10px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card-subtle);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+
+    .btn-danger { color: var(--error); }
+
+    .more-panel {
+      display: none;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-subtle);
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .more-panel.open { display: flex; }
+
+    .item-row {
+      display: grid;
+      grid-template-columns: 36px 1fr auto;
+      gap: 8px 10px;
+      align-items: center;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .item-row:last-child { border-bottom: 0; }
+    .item-row.applied { opacity: 0.6; }
+
+    @media (min-width: 600px) {
+      .item-row {
+        grid-template-columns: 36px 1fr 110px 140px 34px;
+      }
+    }
+
+    .item-check {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .item-concept {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 4px 6px;
+      border-radius: 8px;
+    }
+
+    .item-concept:focus {
+      background: var(--card-subtle);
+      border-color: var(--primary);
+    }
+
+    .item-row.applied .item-concept {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .item-controls-mobile {
+      grid-column: 2 / -1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: space-between;
+    }
+
+    @media (min-width: 600px) {
+      .item-controls-mobile {
+        display: contents;
+      }
+    }
+
+    .item-tag-btn {
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .item-amount-wrap {
+      position: relative;
+      flex: 1;
+      max-width: 150px;
+    }
+
+    .item-amount {
+      width: 100%;
+      padding: 7px 10px 7px 24px;
+      text-align: right;
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .item-delete {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 16px;
+      padding: 6px 8px;
+      cursor: pointer;
+      border-radius: 8px;
+    }
+
+    .item-delete:hover { color: var(--error); }
+
+    .add-form {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--card-subtle);
+      border-radius: 0 0 18px 18px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 600px) {
+      .add-form {
+        grid-template-columns: 1fr 120px 140px 100px;
+      }
+    }
+
+    .add-form input, .add-form select, .add-form button {
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+
+    .empty-state {
+      display: none;
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .empty-state.show { display: block; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+      display: none;
+      z-index: 99;
+      white-space: nowrap;
+    }
+
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Control de Quincena</h1>
+        <p class="subtitle">Recuerda tus rubros, aplícalos y ve cuánto te queda.</p>
+      </div>
+      <div class="tabs">
+        <button id="tab-30" type="button" class="tab-btn active">Del 30</button>
+        <button id="tab-15" type="button" class="tab-btn">Del 15</button>
+      </div>
+    </header>
+
+    <section class="card summary-card">
+      <div class="top-grid">
+        <div>
+          <label for="income-input" class="field-label">Tu quincena (ingreso)</label>
+          <div class="money-input-wrap">
+            <span class="money-prefix" style="font-size:18px">$</span>
+            <input id="income-input" class="income-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Ej. 10000" />
+          </div>
+        </div>
+
+        <div id="remaining-card" class="balance-box">
+          <div>
+            <div class="kpi-label">Te queda libre ahora</div>
+            <div id="kpi-free-now" class="balance-main">$0.00</div>
+          </div>
+          <div style="text-align:right">
+            <div class="kpi-label">Al pagar todo</div>
+            <div id="kpi-free-after-all" class="balance-sub">$0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="progress-header">
+          <span id="progress-label">0 de 0 rubros aplicados</span>
+          <span id="progress-pct" style="font-weight:700">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-bar" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Total rubros</div>
+          <div id="kpi-total" class="kpi-val">$0.00</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Ya aplicado</div>
+          <div id="kpi-applied" class="kpi-val text-success">$0.00</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Por aplicar</div>
+          <div id="kpi-pending" class="kpi-val text-warning">$0.00</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Sin monto aún</div>
+          <div id="kpi-empty" class="kpi-val">0 rubros</div>
+        </div>
+      </div>
+
+      <div class="chips">
+        <span id="summary-efectivo" class="badge badge-efectivo">EFECTIVO por sacar: $0.00</span>
+        <span id="summary-debo" class="badge badge-debo">DEBO pendiente: $0.00</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <div class="filters">
+          <button data-filter="all" class="filter-btn active">Todos</button>
+          <button data-filter="pending" class="filter-btn">Pendientes</button>
+          <button data-filter="applied" class="filter-btn">Aplicados</button>
+          <button data-filter="EFECTIVO" class="filter-btn">EFECTIVO</button>
+          <button data-filter="DEBO" class="filter-btn">DEBO</button>
+        </div>
+        <div class="actions">
+          <button id="btn-reset-checks" type="button" class="btn">Nueva quincena</button>
+          <button id="btn-copy-summary" type="button" class="btn">Copiar</button>
+          <button id="btn-more-toggle" type="button" class="btn">Más ▾</button>
+        </div>
+      </div>
+
+      <div id="more-panel" class="more-panel">
+        <button id="btn-export" type="button" class="btn">Exportar respaldo</button>
+        <label class="btn" style="display:inline-block">
+          Importar respaldo
+          <input id="input-import" type="file" accept="application/json" style="display:none" />
+        </label>
+        <button id="btn-copy-from-30" type="button" class="btn" style="display:none">Copiar rubros del 30</button>
+        <button id="btn-restore-default" type="button" class="btn btn-danger" style="margin-left:auto">Restaurar lista del 30</button>
+      </div>
+
+      <div id="items-list"></div>
+
+      <div id="empty-state" class="empty-state">
+        <p id="empty-state-text" style="margin:0 0 12px">No hay rubros en esta vista.</p>
+        <button id="btn-empty-copy-30" type="button" class="btn btn-primary" style="display:none">
+          Traer rubros de la del 30 como base
+        </button>
+      </div>
+
+      <form id="add-form" class="add-form">
+        <input id="new-concept" type="text" required placeholder="Nuevo rubro (ej. Internet, Gasolina...)" />
+        <select id="new-tag">
+          <option value="">Sin etiqueta</option>
+          <option value="EFECTIVO">EFECTIVO</option>
+          <option value="DEBO">DEBO</option>
+        </select>
+        <div class="money-input-wrap">
+          <span class="money-prefix" style="font-size:14px">$</span>
+          <input id="new-amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Monto" style="width:100%;padding-left:24px" />
+        </div>
+        <button type="submit" class="btn btn-primary">+ Agregar</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    const STORAGE_KEY = 'control_quincenal_v1';
+
+    const DEFAULT_Q30_ITEMS = [
+      { id: 'q30-1',  concept: 'AHORRO',        amount: null, tag: '',         applied: false },
+      { id: 'q30-2',  concept: 'luz',           amount: null, tag: '',         applied: false },
+      { id: 'q30-3',  concept: 'niñas 300/200', amount: null, tag: 'EFECTIVO', applied: false },
+      { id: 'q30-4',  concept: 'gaby',          amount: null, tag: 'EFECTIVO', applied: false },
+      { id: 'q30-5',  concept: 'central',       amount: 2000, tag: 'DEBO',     applied: false },
+      { id: 'q30-6',  concept: 'despensa',      amount: 1500, tag: '',         applied: false },
+      { id: 'q30-7',  concept: 'quesos',        amount: 300,  tag: '',         applied: false },
+      { id: 'q30-8',  concept: 'Carne y pollo', amount: 700,  tag: '',         applied: false },
+      { id: 'q30-9',  concept: 'Chevy',         amount: 200,  tag: '',         applied: false },
+      { id: 'q30-10', concept: 'Vento',         amount: 0,    tag: 'DEBO',     applied: false },
+      { id: 'q30-11', concept: 'CredSa',        amount: 2500, tag: '',         applied: false },
+      { id: 'q30-12', concept: 'COLCHONES',     amount: 650,  tag: '',         applied: false },
+      { id: 'q30-13', concept: 'Didi',          amount: null, tag: '',         applied: false }
+    ];
+
+    function createInitialState() {
+      return {
+        activeTab: '30',
+        filter: 'all',
+        quincenas: {
+          '30': { income: '', items: JSON.parse(JSON.stringify(DEFAULT_Q30_ITEMS)) },
+          '15': { income: '', items: [] }
+        }
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createInitialState();
+        const parsed = JSON.parse(raw);
+        if (!parsed.quincenas || !parsed.quincenas['30'] || !parsed.quincenas['15']) return createInitialState();
+        return parsed;
+      } catch {
+        return createInitialState();
+      }
+    }
+
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function fmt(num) {
+      const n = Number(num) || 0;
+      const sign = n < 0 ? '-' : '';
+      return sign + '$' + Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function getCurrentQuincena() { return state.quincenas[state.activeTab]; }
+
+    function updateKPIs() {
+      const q = getCurrentQuincena();
+      const income = parseFloat(q.income) || 0;
+      const items = q.items;
+
+      let totalBudget = 0, totalApplied = 0, totalPending = 0;
+      let appliedCount = 0, emptyCount = 0;
+      let efectivoPending = 0, efectivoTotal = 0, deboPending = 0, deboTotal = 0;
+
+      for (const item of items) {
+        const hasAmount = item.amount !== null && item.amount !== '' && !isNaN(Number(item.amount));
+        const val = hasAmount ? Number(item.amount) : 0;
+        if (!hasAmount) emptyCount++;
+
+        totalBudget += val;
+        if (item.applied) { totalApplied += val; appliedCount++; }
+        else { totalPending += val; }
+
+        if (item.tag === 'EFECTIVO') {
+          efectivoTotal += val;
+          if (!item.applied) efectivoPending += val;
+        } else if (item.tag === 'DEBO') {
+          deboTotal += val;
+          if (!item.applied) deboPending += val;
+        }
+      }
+
+      const freeNow = income - totalApplied;
+      const freeAfterAll = income - totalBudget;
+
+      document.getElementById('kpi-total').textContent = fmt(totalBudget);
+      document.getElementById('kpi-applied').textContent = fmt(totalApplied);
+      document.getElementById('kpi-pending').textContent = fmt(totalPending);
+      document.getElementById('kpi-empty').textContent = emptyCount === 1 ? '1 rubro' : `${emptyCount} rubros`;
+
+      const freeNowEl = document.getElementById('kpi-free-now');
+      const freeAllEl = document.getElementById('kpi-free-after-all');
+      const remCard = document.getElementById('remaining-card');
+
+      freeNowEl.textContent = fmt(freeNow);
+      freeAllEl.textContent = fmt(freeAfterAll);
+
+      remCard.classList.remove('ok', 'over');
+      freeNowEl.classList.remove('text-success', 'text-error');
+      freeAllEl.classList.remove('text-success', 'text-error');
+
+      if (income > 0) {
+        if (freeNow < 0) { remCard.classList.add('over'); freeNowEl.classList.add('text-error'); }
+        else { remCard.classList.add('ok'); freeNowEl.classList.add('text-success'); }
+        freeAllEl.classList.add(freeAfterAll < 0 ? 'text-error' : 'text-success');
+      }
+
+      const pct = items.length > 0 ? Math.round((appliedCount / items.length) * 100) : 0;
+      document.getElementById('progress-label').textContent = `${appliedCount} de ${items.length} rubros aplicados`;
+      document.getElementById('progress-pct').textContent = `${pct}%`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+
+      document.getElementById('summary-efectivo').textContent =
+        `EFECTIVO por sacar: ${fmt(efectivoPending)} (total ${fmt(efectivoTotal)})`;
+      document.getElementById('summary-debo').textContent =
+        `DEBO pendiente: ${fmt(deboPending)} (total ${fmt(deboTotal)})`;
+    }
+
+    function nextTag(t) { return t === '' ? 'EFECTIVO' : t === 'EFECTIVO' ? 'DEBO' : ''; }
+
+    function getFilteredItems() {
+      const items = getCurrentQuincena().items;
+      if (state.filter === 'pending') return items.filter(i => !i.applied);
+      if (state.filter === 'applied') return items.filter(i => i.applied);
+      if (state.filter === 'EFECTIVO') return items.filter(i => i.tag === 'EFECTIVO');
+      if (state.filter === 'DEBO') return items.filter(i => i.tag === 'DEBO');
+      return items;
+    }
+
+    function renderList() {
+      const listEl = document.getElementById('items-list');
+      const emptyEl = document.getElementById('empty-state');
+      const emptyText = document.getElementById('empty-state-text');
+      const btnEmptyCopy = document.getElementById('btn-empty-copy-30');
+      const items = getFilteredItems();
+
+      listEl.innerHTML = '';
+
+      if (items.length === 0) {
+        emptyEl.classList.add('show');
+        if (getCurrentQuincena().items.length === 0 && state.activeTab === '15') {
+          emptyText.textContent = 'Aún no tienes rubros en la Quincena del 15. Agrégalos abajo o copia los del 30.';
+          btnEmptyCopy.style.display = 'inline-block';
+        } else {
+          emptyText.textContent = 'No hay rubros en este filtro.';
+          btnEmptyCopy.style.display = 'none';
+        }
+        return;
+      }
+
+      emptyEl.classList.remove('show');
+
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = `item-row${item.applied ? ' applied' : ''}`;
+
+        const tagCls = item.tag === 'EFECTIVO' ? 'badge-efectivo' : item.tag === 'DEBO' ? 'badge-debo' : 'badge-neutral';
+        const tagLabel = item.tag || '+ Etiqueta';
+        const amountVal = (item.amount === null || item.amount === undefined) ? '' : item.amount;
+
+        row.innerHTML = `
+          <input type="checkbox" class="item-check" ${item.applied ? 'checked' : ''} aria-label="Aplicado" />
+          <input type="text" class="item-concept" value="${String(item.concept).replace(/"/g, '&quot;')}" />
+          <div class="item-controls-mobile">
+            <button type="button" class="badge ${tagCls} item-tag-btn">${tagLabel}</button>
+            <div class="item-amount-wrap">
+              <span class="money-prefix" style="font-size:13px;left:9px">$</span>
+              <input type="number" inputmode="decimal" step="0.01" min="0" class="item-amount" value="${amountVal}" placeholder="Por definir" />
+            </div>
+            <button type="button" class="item-delete" title="Eliminar">✕</button>
+          </div>
+        `;
+
+        row.querySelector('.item-check').addEventListener('change', (e) => {
+          item.applied = e.target.checked;
+          saveState(); updateKPIs(); renderList();
+        });
+        row.querySelector('.item-concept').addEventListener('change', (e) => {
+          const v = e.target.value.trim();
+          if (v) { item.concept = v; saveState(); } else { e.target.value = item.concept; }
+        });
+        row.querySelector('.item-tag-btn').addEventListener('click', () => {
+          item.tag = nextTag(item.tag);
+          saveState(); updateKPIs(); renderList();
+        });
+        row.querySelector('.item-amount').addEventListener('input', (e) => {
+          const raw = e.target.value.trim();
+          item.amount = raw === '' ? null : parseFloat(raw);
+          saveState(); updateKPIs();
+        });
+        row.querySelector('.item-delete').addEventListener('click', () => {
+          const q = getCurrentQuincena();
+          q.items = q.items.filter(x => x.id !== item.id);
+          saveState(); updateKPIs(); renderList();
+          showToast(`"${item.concept}" eliminado`);
+        });
+
+        listEl.appendChild(row);
+      }
+    }
+
+    function renderAll() {
+      document.getElementById('tab-30').classList.toggle('active', state.activeTab === '30');
+      document.getElementById('tab-15').classList.toggle('active', state.activeTab === '15');
+      document.getElementById('btn-copy-from-30').style.display = state.activeTab === '15' ? 'inline-block' : 'none';
+
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === state.filter);
+      });
+
+      const q = getCurrentQuincena();
+      document.getElementById('income-input').value = q.income ?? '';
+      updateKPIs();
+      renderList();
+    }
+
+    document.getElementById('tab-30').addEventListener('click', () => { state.activeTab = '30'; state.filter = 'all'; saveState(); renderAll(); });
+    document.getElementById('tab-15').addEventListener('click', () => { state.activeTab = '15'; state.filter = 'all'; saveState(); renderAll(); });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => { state.filter = btn.dataset.filter; saveState(); renderAll(); });
+    });
+
+    document.getElementById('income-input').addEventListener('input', (e) => {
+      getCurrentQuincena().income = e.target.value;
+      saveState(); updateKPIs();
+    });
+
+    document.getElementById('add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cEl = document.getElementById('new-concept');
+      const tEl = document.getElementById('new-tag');
+      const aEl = document.getElementById('new-amount');
+      const concept = cEl.value.trim();
+      if (!concept) return;
+      const raw = aEl.value.trim();
+      getCurrentQuincena().items.push({
+        id: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        concept,
+        amount: raw === '' ? null : parseFloat(raw),
+        tag: tEl.value,
+        applied: false
+      });
+      cEl.value = ''; aEl.value = ''; tEl.value = '';
+      saveState(); updateKPIs(); renderList();
+      showToast(`"${concept}" agregado`);
+    });
+
+    document.getElementById('btn-reset-checks').addEventListener('click', () => {
+      getCurrentQuincena().items.forEach(i => { i.applied = false; });
+      saveState(); updateKPIs(); renderList();
+      showToast('Palomitas reiniciadas');
+    });
+
+    document.getElementById('btn-copy-summary').addEventListener('click', async () => {
+      const q = getCurrentQuincena();
+      const income = parseFloat(q.income) || 0;
+      let total = 0, applied = 0;
+      const lines = [`Quincena del ${state.activeTab}`];
+      if (income > 0) lines.push(`Ingreso: ${fmt(income)}`);
+      lines.push('---');
+      q.items.forEach(i => {
+        const val = (i.amount !== null && i.amount !== '' && !isNaN(Number(i.amount))) ? Number(i.amount) : 0;
+        total += val;
+        if (i.applied) applied += val;
+        const mark = i.applied ? '✅' : '⬜';
+        const tag = i.tag ? ` [${i.tag}]` : '';
+        const amtStr = (i.amount === null || i.amount === '') ? 'Por definir' : fmt(val);
+        lines.push(`${mark} ${i.concept}${tag}: ${amtStr}`);
+      });
+      lines.push('---');
+      lines.push(`Total: ${fmt(total)} | Aplicado: ${fmt(applied)} | Pendiente: ${fmt(total - applied)}`);
+      if (income > 0) lines.push(`Libre ahora: ${fmt(income - applied)} | Al pagar todo: ${fmt(income - total)}`);
+      try { await navigator.clipboard.writeText(lines.join('\n')); showToast('Resumen copiado'); }
+      catch { showToast('No se pudo copiar'); }
+    });
+
+    document.getElementById('btn-more-toggle').addEventListener('click', () => {
+      document.getElementById('more-panel').classList.toggle('open');
+    });
+
+    function copyFrom30To15() {
+      state.quincenas['15'].items = state.quincenas['30'].items.map((item, idx) => ({
+        ...item, id: 'q15-' + Date.now() + '-' + idx, applied: false
+      }));
+      saveState(); renderAll(); showToast('Rubros del 30 copiados');
+    }
+    document.getElementById('btn-copy-from-30').addEventListener('click', copyFrom30To15);
+    document.getElementById('btn-empty-copy-30').addEventListener('click', copyFrom30To15);
+
+    document.getElementById('btn-restore-default').addEventListener('click', () => {
+      state.quincenas['30'].items = JSON.parse(JSON.stringify(DEFAULT_Q30_ITEMS));
+      state.activeTab = '30'; state.filter = 'all';
+      saveState(); renderAll(); showToast('Lista del 30 restaurada');
+    });
+
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'respaldo-quincenas.json'; a.click();
+      URL.revokeObjectURL(url); showToast('Respaldo descargado');
+    });
+
+    document.getElementById('input-import').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(reader.result);
+          if (imported && imported.quincenas && imported.quincenas['30'] && imported.quincenas['15']) {
+            state = imported; saveState(); renderAll(); showToast('Respaldo importado');
+          } else { showToast('Archivo inválido'); }
+        } catch { showToast('Error al leer archivo'); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
