@@ -1918,6 +1918,14 @@
       if (box && message) box.textContent = message;
     }
 
+    function parseCloudJson(rawText) {
+      try {
+        return JSON.parse(rawText);
+      } catch {
+        throw new Error('Respuesta no válida de Google (verifica acceso "Cualquier persona" en Apps Script)');
+      }
+    }
+
     async function pushToCloud(showFeedback) {
       if (!isCloudConfigured()) {
         if (showFeedback) showToast('Configura Nube primero');
@@ -1926,13 +1934,16 @@
       clearTimeout(syncPushTimer);
       setSyncUI('busy', 'Subiendo cambios a tu Google Sheet...');
       try {
+        const cleanUrl = syncConfig.url.replace(/\s+/g, '');
         if (!state.updatedAt) state.updatedAt = Date.now();
-        const res = await fetch(syncConfig.url, {
+        const res = await fetch(cleanUrl, {
           method: 'POST',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ pin: syncConfig.pin, data: state })
         });
-        const json = await res.json();
+        const rawText = await res.text();
+        const json = parseCloudJson(rawText);
         if (!json || !json.ok) {
           throw new Error((json && json.error) || 'Error al subir');
         }
@@ -1956,9 +1967,14 @@
       lastPullCheck = Date.now();
       setSyncUI('busy', 'Consultando tu Google Sheet...');
       try {
-        const sep = syncConfig.url.includes('?') ? '&' : '?';
-        const res = await fetch(`${syncConfig.url}${sep}pin=${encodeURIComponent(syncConfig.pin)}&t=${Date.now()}`);
-        const json = await res.json();
+        const cleanUrl = syncConfig.url.replace(/\s+/g, '');
+        const sep = cleanUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${cleanUrl}${sep}pin=${encodeURIComponent(syncConfig.pin)}&t=${Date.now()}`, {
+          method: 'GET',
+          redirect: 'follow'
+        });
+        const rawText = await res.text();
+        const json = parseCloudJson(rawText);
         if (!json || !json.ok) {
           throw new Error((json && json.error) || 'Error al leer');
         }
@@ -1978,8 +1994,10 @@
           return true;
         }
 
-        if (!remote && localTs > 0) {
-          await pushToCloud(false);
+        if (!remote) {
+          state.updatedAt = Date.now();
+          saveState(true);
+          await pushToCloud(!silent);
           return true;
         }
 
@@ -1996,7 +2014,7 @@
     }
 
     function openSyncModal() {
-      document.getElementById('sync-url-input').value = syncConfig.url || '';
+      document.getElementById('sync-url-input').value = syncConfig.url || DEFAULT_SYNC_URL || '';
       document.getElementById('sync-pin-input').value = syncConfig.pin || '';
       if (isCloudConfigured()) {
         const last = syncConfig.lastSync ? formatSavedDate(syncConfig.lastSync) : 'pendiente';
@@ -2019,7 +2037,7 @@
 
     document.getElementById('sync-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const url = document.getElementById('sync-url-input').value.trim();
+      const url = document.getElementById('sync-url-input').value.replace(/\s+/g, '');
       const pin = document.getElementById('sync-pin-input').value.trim();
       if (!url || !pin) {
         showToast('Ingresa URL y PIN');
@@ -2028,10 +2046,7 @@
       syncConfig.url = url;
       syncConfig.pin = pin;
       saveSyncConfig();
-      const ok = await pullFromCloud(false, false);
-      if (ok && state.updatedAt > 0) {
-        await pushToCloud(false);
-      }
+      await pullFromCloud(false, false);
     });
 
     document.getElementById('btn-sync-push').addEventListener('click', () => pushToCloud(true));
