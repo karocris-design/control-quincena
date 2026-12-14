@@ -505,6 +505,9 @@
     .item-tag-btn {
       cursor: pointer;
       white-space: nowrap;
+      max-width: 120px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .item-amount-wrap {
@@ -533,6 +536,123 @@
     }
 
     .item-delete:hover { color: var(--error); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+      padding-bottom: calc(12px + env(safe-area-inset-bottom));
+      z-index: 100;
+    }
+
+    @media (min-width: 600px) {
+      .modal-backdrop { align-items: center; }
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .tag-editor-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tag-editor-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .tag-editor-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag-name-input {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .color-dots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .color-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .color-dot.selected {
+      border-color: var(--text);
+      transform: scale(1.12);
+    }
+
+    .tag-add-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .tag-add-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tag-add-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 11px;
+      font-size: 14px;
+    }
 
     .add-form {
       padding: 12px 14px;
@@ -677,22 +797,14 @@
         </div>
       </div>
 
-      <div class="chips">
-        <span id="summary-efectivo" class="badge badge-efectivo">EFECTIVO por sacar: $0.00</span>
-        <span id="summary-debo" class="badge badge-debo">DEBO pendiente: $0.00</span>
-      </div>
+      <div id="summary-chips" class="chips"></div>
     </section>
 
     <section class="card">
       <div class="toolbar">
-        <div class="filters">
-          <button data-filter="all" class="filter-btn active">Todos</button>
-          <button data-filter="pending" class="filter-btn">Pendientes</button>
-          <button data-filter="applied" class="filter-btn">Aplicados</button>
-          <button data-filter="EFECTIVO" class="filter-btn">EFECTIVO</button>
-          <button data-filter="DEBO" class="filter-btn">DEBO</button>
-        </div>
+        <div id="filters-bar" class="filters"></div>
         <div class="actions">
+          <button id="btn-tags-editor" type="button" class="btn">🏷️ Etiquetas</button>
           <button id="btn-reset-checks" type="button" class="btn">Nueva quincena</button>
           <button id="btn-copy-summary" type="button" class="btn">Copiar</button>
           <button id="btn-more-toggle" type="button" class="btn">Más ▾</button>
@@ -720,11 +832,7 @@
 
       <form id="add-form" class="add-form">
         <input id="new-concept" type="text" required placeholder="Nuevo rubro (ej. Internet, Gasolina...)" />
-        <select id="new-tag">
-          <option value="">Sin etiqueta</option>
-          <option value="EFECTIVO">EFECTIVO</option>
-          <option value="DEBO">DEBO</option>
-        </select>
+        <select id="new-tag"></select>
         <div class="money-input-wrap">
           <span class="money-prefix" style="font-size:14px">$</span>
           <input id="new-amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Monto" style="width:100%;padding-left:24px" />
@@ -732,6 +840,24 @@
         <button type="submit" class="btn btn-primary">+ Agregar</button>
       </form>
     </section>
+  </div>
+
+  <div id="tag-editor-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tag-editor-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="tag-editor-title" class="modal-title">Editor de etiquetas</h2>
+        <button id="btn-close-tags" type="button" class="btn">Listo</button>
+      </div>
+      <div id="tag-editor-list" class="tag-editor-list"></div>
+      <form id="tag-add-form" class="tag-add-form">
+        <div class="field-label" style="margin-bottom:0">Nueva etiqueta</div>
+        <div class="tag-add-row">
+          <input id="new-tag-name" type="text" maxlength="24" placeholder="Ej. TARJETA, FIJO, URGENTE..." required />
+          <button type="submit" class="btn btn-primary">+ Crear</button>
+        </div>
+        <div id="new-tag-colors" class="color-dots"></div>
+      </form>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -746,6 +872,22 @@
     const STORAGE_KEY = 'control_quincenal_v1';
     const SYNC_CFG_KEY = 'control_quincenal_sync_cfg_v1';
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbwWvI9f8MOaPhZpBGPh-qv9Gfy4Svl2BVIoIju-w5rifO5Ky9qGKAsF8pS3I3f-7Dpj/exec';
+
+    const TAG_COLORS = [
+      '#d97706',
+      '#dc2626',
+      '#059669',
+      '#2563eb',
+      '#7c3aed',
+      '#db2777',
+      '#0d9488',
+      '#475569'
+    ];
+
+    const DEFAULT_TAGS = [
+      { id: 'tag-efectivo', name: 'EFECTIVO', color: '#d97706' },
+      { id: 'tag-debo',     name: 'DEBO',     color: '#dc2626' }
+    ];
 
     const DEFAULT_Q30_ITEMS = [
       { id: 'q30-1',  concept: 'AHORRO',        amount: null, tag: '',         applied: false },
@@ -763,11 +905,34 @@
       { id: 'q30-13', concept: 'Didi',          amount: null, tag: '',         applied: false }
     ];
 
+    function ensureTags(st) {
+      if (!Array.isArray(st.tags)) {
+        st.tags = JSON.parse(JSON.stringify(DEFAULT_TAGS));
+      }
+      const existing = new Set(st.tags.map(t => t.name));
+      for (const qKey of ['30', '15']) {
+        const items = (st.quincenas && st.quincenas[qKey] && st.quincenas[qKey].items) || [];
+        for (const item of items) {
+          if (item.tag && !existing.has(item.tag)) {
+            const color = TAG_COLORS[st.tags.length % TAG_COLORS.length];
+            st.tags.push({
+              id: 'tag-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+              name: item.tag,
+              color
+            });
+            existing.add(item.tag);
+          }
+        }
+      }
+      return st;
+    }
+
     function createInitialState() {
       return {
         activeTab: '30',
         filter: 'all',
         updatedAt: 0,
+        tags: JSON.parse(JSON.stringify(DEFAULT_TAGS)),
         quincenas: {
           '30': { income: '', items: JSON.parse(JSON.stringify(DEFAULT_Q30_ITEMS)) },
           '15': { income: '', items: [] }
@@ -782,7 +947,7 @@
         const parsed = JSON.parse(raw);
         if (!parsed.quincenas || !parsed.quincenas['30'] || !parsed.quincenas['15']) return createInitialState();
         if (typeof parsed.updatedAt !== 'number') parsed.updatedAt = 0;
-        return parsed;
+        return ensureTags(parsed);
       } catch {
         return createInitialState();
       }
@@ -875,7 +1040,7 @@
         const localAt = Number(state.updatedAt) || 0;
 
         if (json.data && json.data.quincenas && remoteAt > localAt) {
-          state = json.data;
+          state = ensureTags(json.data);
           state.updatedAt = remoteAt;
           saveLocalOnly();
           renderAll();
@@ -892,6 +1057,16 @@
         setSyncStatus('⚠️ Sin conexión', 'err');
         if (showMsg) showToast('Sin conexión con Google Sheets');
       }
+    }
+
+    let newTagColor = TAG_COLORS[2];
+
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function fmt(num) {
@@ -911,6 +1086,69 @@
 
     function getCurrentQuincena() { return state.quincenas[state.activeTab]; }
 
+    function getTagDef(name) {
+      if (!name) return null;
+      return state.tags.find(t => t.name === name) || null;
+    }
+
+    function applyTagStyle(el, tagName) {
+      const def = getTagDef(tagName);
+      el.classList.remove('badge-efectivo', 'badge-debo', 'badge-neutral');
+      if (!def) {
+        el.classList.add('badge-neutral');
+        el.style.background = '';
+        el.style.color = '';
+        el.style.borderColor = '';
+        return;
+      }
+      el.style.background = `color-mix(in srgb, ${def.color} 16%, transparent)`;
+      el.style.color = def.color;
+      el.style.borderColor = `color-mix(in srgb, ${def.color} 35%, transparent)`;
+    }
+
+    function renderTagControls() {
+      const filtersBar = document.getElementById('filters-bar');
+      const baseFilters = [
+        { key: 'all', label: 'Todos' },
+        { key: 'pending', label: 'Pendientes' },
+        { key: 'applied', label: 'Aplicados' }
+      ];
+      const tagFilters = state.tags.map(t => ({ key: t.name, label: t.name }));
+      const allFilters = baseFilters.concat(tagFilters);
+
+      if (!allFilters.some(f => f.key === state.filter)) {
+        state.filter = 'all';
+      }
+
+      filtersBar.innerHTML = '';
+      for (const f of allFilters) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `filter-btn${state.filter === f.key ? ' active' : ''}`;
+        btn.dataset.filter = f.key;
+        btn.textContent = f.label;
+        btn.addEventListener('click', () => {
+          state.filter = f.key;
+          saveLocalOnly();
+          renderAll();
+        });
+        filtersBar.appendChild(btn);
+      }
+
+      const selectEl = document.getElementById('new-tag');
+      const prevVal = selectEl.value;
+      selectEl.innerHTML = '<option value="">Sin etiqueta</option>';
+      for (const t of state.tags) {
+        const opt = document.createElement('option');
+        opt.value = t.name;
+        opt.textContent = t.name;
+        selectEl.appendChild(opt);
+      }
+      if (state.tags.some(t => t.name === prevVal)) {
+        selectEl.value = prevVal;
+      }
+    }
+
     function updateKPIs() {
       const q = getCurrentQuincena();
       const income = parseFloat(q.income) || 0;
@@ -918,7 +1156,10 @@
 
       let totalBudget = 0, totalApplied = 0, totalPending = 0;
       let appliedCount = 0, emptyCount = 0;
-      let efectivoPending = 0, efectivoTotal = 0, deboPending = 0, deboTotal = 0;
+      const tagStats = {};
+      for (const t of state.tags) {
+        tagStats[t.name] = { pending: 0, total: 0 };
+      }
 
       for (const item of items) {
         const hasAmount = item.amount !== null && item.amount !== '' && !isNaN(Number(item.amount));
@@ -929,12 +1170,9 @@
         if (item.applied) { totalApplied += val; appliedCount++; }
         else { totalPending += val; }
 
-        if (item.tag === 'EFECTIVO') {
-          efectivoTotal += val;
-          if (!item.applied) efectivoPending += val;
-        } else if (item.tag === 'DEBO') {
-          deboTotal += val;
-          if (!item.applied) deboPending += val;
+        if (item.tag && tagStats[item.tag]) {
+          tagStats[item.tag].total += val;
+          if (!item.applied) tagStats[item.tag].pending += val;
         }
       }
 
@@ -968,21 +1206,34 @@
       document.getElementById('progress-pct').textContent = `${pct}%`;
       document.getElementById('progress-bar').style.width = `${pct}%`;
 
-      document.getElementById('summary-efectivo').textContent =
-        `EFECTIVO por sacar: ${fmt(efectivoPending)} (total ${fmt(efectivoTotal)})`;
-      document.getElementById('summary-debo').textContent =
-        `DEBO pendiente: ${fmt(deboPending)} (total ${fmt(deboTotal)})`;
+      const chipsEl = document.getElementById('summary-chips');
+      chipsEl.innerHTML = '';
+      for (const t of state.tags) {
+        const st = tagStats[t.name] || { pending: 0, total: 0 };
+        const span = document.createElement('span');
+        span.className = 'badge';
+        applyTagStyle(span, t.name);
+        const verb = t.name === 'EFECTIVO' ? 'por sacar' : 'pendiente';
+        span.textContent = `${t.name} ${verb}: ${fmt(st.pending)} (total ${fmt(st.total)})`;
+        chipsEl.appendChild(span);
+      }
     }
 
-    function nextTag(t) { return t === '' ? 'EFECTIVO' : t === 'EFECTIVO' ? 'DEBO' : ''; }
+    function nextTag(currentTag) {
+      const names = state.tags.map(t => t.name);
+      if (names.length === 0) return '';
+      if (!currentTag) return names[0];
+      const idx = names.indexOf(currentTag);
+      if (idx === -1 || idx === names.length - 1) return '';
+      return names[idx + 1];
+    }
 
     function getFilteredItems() {
       const items = getCurrentQuincena().items;
+      if (state.filter === 'all') return items;
       if (state.filter === 'pending') return items.filter(i => !i.applied);
       if (state.filter === 'applied') return items.filter(i => i.applied);
-      if (state.filter === 'EFECTIVO') return items.filter(i => i.tag === 'EFECTIVO');
-      if (state.filter === 'DEBO') return items.filter(i => i.tag === 'DEBO');
-      return items;
+      return items.filter(i => i.tag === state.filter);
     }
 
     function renderList() {
@@ -1012,15 +1263,14 @@
         const row = document.createElement('div');
         row.className = `item-row${item.applied ? ' applied' : ''}`;
 
-        const tagCls = item.tag === 'EFECTIVO' ? 'badge-efectivo' : item.tag === 'DEBO' ? 'badge-debo' : 'badge-neutral';
         const tagLabel = item.tag || '+ Etiqueta';
         const amountVal = (item.amount === null || item.amount === undefined) ? '' : item.amount;
 
         row.innerHTML = `
           <input type="checkbox" class="item-check" ${item.applied ? 'checked' : ''} aria-label="Aplicado" />
-          <input type="text" class="item-concept" value="${String(item.concept).replace(/"/g, '&quot;')}" />
+          <input type="text" class="item-concept" value="${escHtml(item.concept)}" />
           <div class="item-controls-mobile">
-            <button type="button" class="badge ${tagCls} item-tag-btn">${tagLabel}</button>
+            <button type="button" class="badge item-tag-btn">${escHtml(tagLabel)}</button>
             <div class="item-amount-wrap">
               <span class="money-prefix" style="font-size:13px;left:9px">$</span>
               <input type="number" inputmode="decimal" step="0.01" min="0" class="item-amount" value="${amountVal}" placeholder="Por definir" />
@@ -1028,6 +1278,9 @@
             <button type="button" class="item-delete" title="Eliminar">✕</button>
           </div>
         `;
+
+        const tagBtn = row.querySelector('.item-tag-btn');
+        applyTagStyle(tagBtn, item.tag);
 
         row.querySelector('.item-check').addEventListener('change', (e) => {
           item.applied = e.target.checked;
@@ -1037,7 +1290,7 @@
           const v = e.target.value.trim();
           if (v) { item.concept = v; saveState(); } else { e.target.value = item.concept; }
         });
-        row.querySelector('.item-tag-btn').addEventListener('click', () => {
+        tagBtn.addEventListener('click', () => {
           item.tag = nextTag(item.tag);
           saveState(); updateKPIs(); renderList();
         });
@@ -1057,14 +1310,140 @@
       }
     }
 
+    function renderNewTagColorPicker() {
+      const wrap = document.getElementById('new-tag-colors');
+      wrap.innerHTML = '';
+      for (const c of TAG_COLORS) {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `color-dot${newTagColor === c ? ' selected' : ''}`;
+        dot.style.background = c;
+        dot.setAttribute('aria-label', `Color ${c}`);
+        dot.addEventListener('click', () => {
+          newTagColor = c;
+          renderNewTagColorPicker();
+        });
+        wrap.appendChild(dot);
+      }
+    }
+
+    function renderTagEditor() {
+      const list = document.getElementById('tag-editor-list');
+      list.innerHTML = '';
+
+      if (state.tags.length === 0) {
+        const p = document.createElement('p');
+        p.style.cssText = 'margin:4px 0;font-size:13px;text-align:center;color:var(--muted)';
+        p.textContent = 'No hay etiquetas. Crea una abajo.';
+        list.appendChild(p);
+      }
+
+      state.tags.forEach((tag) => {
+        const row = document.createElement('div');
+        row.className = 'tag-editor-row';
+
+        const top = document.createElement('div');
+        top.className = 'tag-editor-top';
+
+        const preview = document.createElement('span');
+        preview.className = 'badge';
+        preview.textContent = tag.name;
+        applyTagStyle(preview, tag.name);
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'tag-name-input';
+        input.maxLength = 24;
+        input.value = tag.name;
+        input.addEventListener('change', (e) => {
+          const nextName = e.target.value.trim();
+          if (!nextName) {
+            e.target.value = tag.name;
+            return;
+          }
+          if (nextName !== tag.name && state.tags.some(t => t.name.toLowerCase() === nextName.toLowerCase())) {
+            showToast('Ya existe una etiqueta con ese nombre');
+            e.target.value = tag.name;
+            return;
+          }
+          const oldName = tag.name;
+          tag.name = nextName;
+          for (const qKey of ['30', '15']) {
+            for (const item of state.quincenas[qKey].items) {
+              if (item.tag === oldName) item.tag = nextName;
+            }
+          }
+          if (state.filter === oldName) state.filter = nextName;
+          saveState();
+          renderAll();
+          renderTagEditor();
+          showToast(`Etiqueta actualizada a "${nextName}"`);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'item-delete';
+        delBtn.title = 'Eliminar etiqueta';
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', () => {
+          const removedName = tag.name;
+          state.tags = state.tags.filter(t => t.id !== tag.id);
+          for (const qKey of ['30', '15']) {
+            for (const item of state.quincenas[qKey].items) {
+              if (item.tag === removedName) item.tag = '';
+            }
+          }
+          if (state.filter === removedName) state.filter = 'all';
+          saveState();
+          renderAll();
+          renderTagEditor();
+          showToast(`Etiqueta "${removedName}" eliminada`);
+        });
+
+        top.appendChild(preview);
+        top.appendChild(input);
+        top.appendChild(delBtn);
+
+        const dots = document.createElement('div');
+        dots.className = 'color-dots';
+        for (const c of TAG_COLORS) {
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = `color-dot${tag.color === c ? ' selected' : ''}`;
+          dot.style.background = c;
+          dot.setAttribute('aria-label', `Color ${c}`);
+          dot.addEventListener('click', () => {
+            tag.color = c;
+            saveState();
+            renderAll();
+            renderTagEditor();
+          });
+          dots.appendChild(dot);
+        }
+
+        row.appendChild(top);
+        row.appendChild(dots);
+        list.appendChild(row);
+      });
+
+      renderNewTagColorPicker();
+    }
+
+    function openTagEditor() {
+      renderTagEditor();
+      document.getElementById('tag-editor-modal').classList.add('open');
+    }
+
+    function closeTagEditor() {
+      document.getElementById('tag-editor-modal').classList.remove('open');
+    }
+
     function renderAll() {
       document.getElementById('tab-30').classList.toggle('active', state.activeTab === '30');
       document.getElementById('tab-15').classList.toggle('active', state.activeTab === '15');
       document.getElementById('btn-copy-from-30').style.display = state.activeTab === '15' ? 'inline-block' : 'none';
 
-      document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.filter === state.filter);
-      });
+      renderTagControls();
 
       const q = getCurrentQuincena();
       document.getElementById('income-input').value = q.income ?? '';
@@ -1097,13 +1476,38 @@
       syncFromCloud(true);
     });
 
+    // Tag Editor events
+    document.getElementById('btn-tags-editor').addEventListener('click', openTagEditor);
+    document.getElementById('btn-close-tags').addEventListener('click', closeTagEditor);
+    document.getElementById('tag-editor-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'tag-editor-modal') closeTagEditor();
+    });
+
+    document.getElementById('tag-add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('new-tag-name');
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.tags.some(t => t.name.toLowerCase() === name.toLowerCase())) {
+        showToast('Esa etiqueta ya existe');
+        return;
+      }
+      state.tags.push({
+        id: 'tag-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        name,
+        color: newTagColor
+      });
+      input.value = '';
+      newTagColor = TAG_COLORS[(state.tags.length + 1) % TAG_COLORS.length];
+      saveState();
+      renderAll();
+      renderTagEditor();
+      showToast(`Etiqueta "${name}" creada`);
+    });
+
     // Main UI events
     document.getElementById('tab-30').addEventListener('click', () => { state.activeTab = '30'; state.filter = 'all'; saveState(); renderAll(); });
     document.getElementById('tab-15').addEventListener('click', () => { state.activeTab = '15'; state.filter = 'all'; saveState(); renderAll(); });
-
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-      btn.addEventListener('click', () => { state.filter = btn.dataset.filter; saveLocalOnly(); renderAll(); });
-    });
 
     document.getElementById('income-input').addEventListener('input', (e) => {
       getCurrentQuincena().income = e.target.value;
@@ -1175,6 +1579,7 @@
     document.getElementById('btn-restore-default').addEventListener('click', () => {
       state.quincenas['30'].items = JSON.parse(JSON.stringify(DEFAULT_Q30_ITEMS));
       state.activeTab = '30'; state.filter = 'all';
+      ensureTags(state);
       saveState(); renderAll(); showToast('Lista del 30 restaurada');
     });
 
@@ -1194,7 +1599,7 @@
         try {
           const imported = JSON.parse(reader.result);
           if (imported && imported.quincenas && imported.quincenas['30'] && imported.quincenas['15']) {
-            state = imported; saveState(); renderAll(); showToast('Respaldo importado');
+            state = ensureTags(imported); saveState(); renderAll(); showToast('Respaldo importado');
           } else { showToast('Archivo inválido'); }
         } catch { showToast('Error al leer archivo'); }
       };
